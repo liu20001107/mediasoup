@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>WebRTC P2P TEST 2</title>
+</head>
+<body>
+  <h2>WebRTC P2P TEST 2</h2>
+
+  <video id="localVideo" autoplay playsinline width="300" muted></video>
+  <video id="remoteVideo" autoplay playsinline width="300"></video>
+
+  <script>
+    const ws = new WebSocket(
+  location.protocol === 'https:'
+    ? 'wss://' + location.host
+    : 'ws://' + location.host
+);
+    const localVideo = document.getElementById('localVideo');
+    const remoteVideo = document.getElementById('remoteVideo');
+
+    let pc;
+    let localStream;
+    let myRole = null;
+    let isReady = false;
+    let pendingCandidates = [];
+
+    async function initMediaAndPeer() {
+      console.log('initMediaAndPeer start');
+
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true
+      });
+
+      console.log('got local stream');
+
+      localVideo.srcObject = localStream;
+
+pc = new RTCPeerConnection({
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+
+    {
+      urls: 'turn:openrelay.metered.ca:80',
+      username: 'openrelayproject',
+      credential: 'openrelayproject'
+    }
+  ]
+});
+
+      localStream.getTracks().forEach(track => {
+        pc.addTrack(track, localStream);
+      });
+
+      pc.ontrack = (event) => {
+        console.log('ontrack fired');
+        remoteVideo.srcObject = event.streams[0];
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          console.log('sending ice');
+          ws.send(JSON.stringify({
+            type: 'ice',
+            candidate: event.candidate
+          }));
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        console.log('connection state:', pc.connectionState);
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        console.log('ice connection state:', pc.iceConnectionState);
+      };
+
+      isReady = true;
+      console.log('initMediaAndPeer done');
+    }
+
+    async function flushPendingCandidates() {
+      while (pendingCandidates.length > 0) {
+        const candidate = pendingCandidates.shift();
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          console.log('flushed pending ice');
+        } catch (err) {
+          console.error('flush ice error:', err);
+        }
+      }
+    }
+
+    async function makeOffer() {
+      console.log('makeOffer start');
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      console.log('sending offer');
+
+      ws.send(JSON.stringify({
+        type: 'offer',
+        offer: pc.localDescription
+      }));
+    }
+
+    ws.onopen = () => {
+      console.log('WebSocket connected');
+    };
+
+    ws.onerror = (err) => {
+      console.error('WebSocket error:', err);
+    };
+
+    ws.onmessage = async (event) => {
+      const data = JSON.parse(event.data);
+      console.log('ws message:', data.type);
+
+      if (data.type === 'role') {
+        myRole = data.role;
+        console.log('My role:', myRole);
+
+        if (!isReady) {
+          await initMediaAndPeer();
+        }
+
+        if (myRole === 'caller') {
+          await makeOffer();
+        }
+        return;
+      }
+
+      if (!isReady) {
+        await initMediaAndPeer();
+      }
+
+      if (data.type === 'offer' && myRole === 'callee') {
+        console.log('received offer');
+
+        await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+
+        console.log('sending answer');
+
+        ws.send(JSON.stringify({
+          type: 'answer',
+          answer: pc.localDescription
+        }));
+
+        await flushPendingCandidates();
+      }
+
+      if (data.type === 'answer' && myRole === 'caller') {
+        console.log('received answer');
+
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        await flushPendingCandidates();
+      }
+
+      if (data.type === 'ice') {
+        console.log('received ice');
+
+        if (pc.remoteDescription) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+            console.log('added ice immediately');
+          } catch (err) {
+            console.error('addIceCandidate error:', err);
+          }
+        } else {
+          console.log('queue ice until remoteDescription is ready');
+          pendingCandidates.push(data.candidate);
+        }
+      }
+    };
+  </script>
+</body>
+</html>

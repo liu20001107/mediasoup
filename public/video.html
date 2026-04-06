@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>WebRTC Camera Test</title>
+</head>
+<body>
+  <h2>Camera Test</h2>
+
+  <video id="localVideo" autoplay playsinline width="400"></video>
+
+  <script>
+    const video = document.getElementById('localVideo');
+
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: true
+        });
+
+        video.srcObject = stream;
+
+      } catch (err) {
+        console.error('Error:', err);
+      }
+    }
+
+    startCamera();
+  </script>
+</body>
+</html>

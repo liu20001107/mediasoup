@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>WebSocket Test</title>
+</head>
+<body>
+  <h2>WebSocket Test</h2>
+
+  <input id="msg" placeholder="輸入訊息" />
+  <button onclick="sendMsg()">Send</button>
+
+  <ul id="chat"></ul>
+
+  <script>
+    const ws = new WebSocket('ws://localhost:3000');
+    const chat = document.getElementById('chat');
+
+    ws.onopen = () => {
+      addMsg('Connected to server');
+    };
+
+    ws.onmessage = (event) => {
+      addMsg('收到: ' + event.data);
+    };
+
+    function sendMsg() {
+      const input = document.getElementById('msg');
+      ws.send(input.value);
+      addMsg('我送出: ' + input.value);
+      input.value = '';
+    }
+
+    function addMsg(text) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      chat.appendChild(li);
+    }
+  </script>
+</body>
+</html>

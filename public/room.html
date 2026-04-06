@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SFU Room</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px 1fr 320px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .sidebar,
+    .chat-panel {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 12px;
+      background: #fafafa;
+      position: sticky;
+      top: 12px;
+    }
+
+    .sidebar-title,
+    .chat-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 12px;
+    }
+
+    .participant-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid #eee;
+      font-size: 14px;
+      border-radius: 8px;
+    }
+
+    .participant-row:last-child {
+      border-bottom: none;
+    }
+
+    .participant-row.speaking {
+      background: rgba(255, 215, 0, 0.12);
+    }
+
+    .participant-name {
+      font-weight: bold;
+      word-break: break-word;
+    }
+
+    .participant-state {
+      white-space: nowrap;
+      color: #555;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 16px 0 8px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+    }
+
+    .tile {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 12px;
+      background: #fafafa;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .tile.speaking {
+      border-color: #e6b800;
+      box-shadow: 0 0 0 3px rgba(230, 184, 0, 0.18);
+    }
+
+    .tile-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .tile-title {
+      font-weight: bold;
+      font-size: 18px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 12px;
+      background: #eee;
+      border-radius: 999px;
+      padding: 4px 8px;
+    }
+
+    .video-wrap {
+      position: relative;
+    }
+
+    video {
+      width: 100%;
+      background: #222;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .cam-off-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.5);
+      color: #fff;
+      font-size: 18px;
+      border-radius: 8px;
+    }
+
+    audio {
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .status {
+      margin-top: 8px;
+      color: #666;
+      font-size: 14px;
+    }
+
+    button {
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    #toastContainer {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 9999;
+    }
+
+    .toast {
+      background: #222;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      font-size: 14px;
+    }
+
+    .chat-messages {
+      height: 420px;
+      overflow-y: auto;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 8px;
+      background: #fff;
+      margin-bottom: 10px;
+    }
+
+    .chat-message {
+      margin-bottom: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      background: #f4f4f4;
+    }
+
+    .chat-message.self {
+      background: #e8f3ff;
+    }
+
+    .chat-meta {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 4px;
+    }
+
+    .chat-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .chat-input-row input {
+      flex: 1;
+      padding: 8px;
+    }
+
+    @media (max-width: 1200px) {
+      .layout {
+        grid-template-columns: 260px 1fr;
+      }
+
+      .chat-panel {
+        grid-column: 1 / -1;
+        position: static;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar,
+      .chat-panel {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>Room: <span id="roomLabel"></span></div>
+    <div>Name: <span id="nameLabel"></span></div>
+    <div>PeerId: <span id="peerIdLabel">-</span></div>
+  </div>
+
+  <div class="controls">
+    <button id="toggleMicBtn">關閉麥克風</button>
+    <button id="toggleCamBtn">關閉鏡頭</button>
+    <button id="leaveBtn">離開房間</button>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-title">參與者</div>
+      <div id="participantList"></div>
+    </aside>
+
+    <main>
+      <div class="section-title">我的畫面</div>
+      <div class="grid">
+        <div class="tile" id="localTile">
+          <div class="tile-title" id="localTitle">Me</div>
+          <video id="localVideo" autoplay playsinline muted controls></video>
+          <div class="status" id="localStatus">準備中...</div>
+        </div>
+      </div>
+
+      <div class="section-title">其他人</div>
+      <div id="remoteContainer" class="grid"></div>
+    </main>
+
+    <aside class="chat-panel">
+      <div class="chat-title">聊天室</div>
+      <div id="chatMessages" class="chat-messages"></div>
+      <div class="chat-input-row">
+        <input id="chatInput" type="text" placeholder="輸入訊息..." />
+        <button id="sendChatBtn">送出</button>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toastContainer"></div>
+
+  <script type="module" src="/src/room.js"></script>
+</body>
+</html>
